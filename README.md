@@ -84,7 +84,7 @@ public class Sample {
     /**
      * For debugging XML handling code (but could be useful in Cocoon)
      */
-    scStatusResponse.xmlEncode(System.out);
+    System.out.println(scStatusResponse);
 
     /**
      * Check if the server can support checkout
@@ -117,7 +117,7 @@ public class Sample {
       Logger.getLogger(Sample.class.getName()).log(Level.SEVERE, "Error - CheckOut Request did not return valid response from server");
       return;
     }
-    checkOutResponse.xmlEncode(System.out);
+    System.out.println(checkOutResponse);
 
     connection.disconnect();
   }

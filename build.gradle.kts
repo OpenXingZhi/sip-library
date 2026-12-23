@@ -1,31 +1,43 @@
 plugins {
-    alias(libs.plugins.johnrengelman.shadowjar)
+    alias(libs.plugins.shadow)
+    alias(libs.plugins.kotlin.jvm)
+    alias(libs.plugins.ksp)
     `java-library`
     `maven-publish`
 }
 
 dependencies {
-    implementation(libs.junit)
+    api(project(":sip-annotations"))
+    ksp(project(":sip-processor"))
     implementation(libs.com.ceridwen.util)
     implementation(libs.org.apache.commons.lang3)
     implementation(libs.commons.net)
     implementation(libs.commons.logging)
-    implementation(libs.commons.beanutils)
     runtimeOnly(libs.io.netty.transport)
     implementation(libs.io.netty.handler)
     runtimeOnly(libs.org.bouncycastle.bcpkix.jdk18on)
-    shadow(libs.champeau.openbeans)
+    testImplementation(libs.junit)
 }
 
 group = "com.xingzhi.circulation"
-version = "2.11.14"
+version = "2.11.16"
 description = "Ceridwen's SIP Circulation Library for Java"
 
+kotlin {
+    jvmToolchain(17)
+}
+
 java {
-    sourceCompatibility = JavaVersion.VERSION_17
-    targetCompatibility = JavaVersion.VERSION_17
     withJavadocJar()
     withSourcesJar()
+}
+
+tasks.test {
+    useJUnit()
+}
+
+tasks.named("check") {
+    dependsOn(":sip-custom-fixture:test")
 }
 
 configurations {
@@ -38,17 +50,14 @@ configurations {
 
 tasks.shadowJar {
     archiveClassifier = "droid"
-    relocate("java.beans", "com.googlecode.openbeans")
     relocate("org.apache", "shaded.org.apache")
     configurations = listOf(project.configurations.compileClasspath.get())
     dependencies {
-        // Junit
         exclude(dependency(libs.junit.get()))
         exclude(dependency("org.hamcrest:hamcrest-core"))
-        // Already shadow dependency
-        exclude(dependency(libs.champeau.openbeans.get()))
-        // Netty
-        exclude { it.moduleGroup == "io.netty" }
+        exclude(dependency("io.netty:.*:.*"))
+        exclude(dependency("org.jetbrains.kotlin:.*:.*"))
+        exclude(dependency("org.jetbrains:.*:.*"))
     }
     mergeServiceFiles()
 }
@@ -59,6 +68,10 @@ publishing {
             name = "GitHubPackages"
             url = uri("https://maven.pkg.github.com/OpenXingZhi/sip-library")
             credentials(PasswordCredentials::class)
+        }
+        maven {
+            name = "localFixture"
+            url = uri(layout.buildDirectory.dir("local-repo"))
         }
     }
     publications {

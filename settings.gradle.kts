@@ -11,3 +11,6 @@ dependencyResolutionManagement {
 }
 
 rootProject.name = "sip-library"
+include("sip-annotations")
+include("sip-processor")
+include("sip-custom-fixture")

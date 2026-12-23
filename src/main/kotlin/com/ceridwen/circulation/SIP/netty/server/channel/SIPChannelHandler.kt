@@ -1,6 +1,7 @@
 package com.ceridwen.circulation.SIP.netty.server.channel
 
 import com.ceridwen.circulation.SIP.exceptions.MessageNotUnderstood
+import com.ceridwen.circulation.SIP.logging.SipLogging
 import com.ceridwen.circulation.SIP.messages.ACSResend
 import com.ceridwen.circulation.SIP.messages.Message
 import com.ceridwen.circulation.SIP.messages.SCResend
@@ -10,7 +11,6 @@ import io.netty.channel.ChannelHandler.Sharable
 import io.netty.channel.ChannelHandlerContext
 import io.netty.channel.SimpleChannelInboundHandler
 import java.lang.reflect.InvocationTargetException
-import org.apache.commons.logging.LogFactory
 
 /** Handles a server-side channel. */
 @Sharable
@@ -59,20 +59,20 @@ class SIPChannelHandler(private val driverFactory: DriverFactory) : SimpleChanne
 
     override fun exceptionCaught(ctx: ChannelHandlerContext, cause: Throwable) {
         if (cause is java.io.IOException) {
-            logger.debug(cause.message)
+            SipLogging.debug(TAG, cause.message.orEmpty())
         } else {
-            logger.error("Transient communications error", cause)
+            SipLogging.error(TAG, "Transient communications error", cause)
             try {
                 ctx.write(SCResend().encode(null))
                 ctx.flush()
             } catch (e1: Exception) {
-                logger.error("Transient communications error", e1)
+                SipLogging.error(TAG, "Transient communications error", e1)
                 ctx.close()
             }
         }
     }
 
     companion object {
-        private val logger = LogFactory.getLog(SIPChannelHandler::class.java)
+        private const val TAG = "SIPChannelHandler"
     }
 }

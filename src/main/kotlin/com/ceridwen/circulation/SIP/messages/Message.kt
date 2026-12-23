@@ -16,6 +16,8 @@ abstract class Message : Serializable {
         @JvmName("setSequenceCharacter")
         set
 
+    val extraTaggedFields: MutableMap<String, String> = LinkedHashMap()
+
     @Throws(MandatoryFieldOmitted::class, InvalidFieldLength::class, MessageNotUnderstood::class)
     open fun encode(): String = encode(sequenceCharacter)
 
@@ -37,7 +39,11 @@ abstract class Message : Serializable {
         return addChecksum(body, sequence)
     }
 
-    override fun toString(): String = javaClass.name
+    override fun toString(): String = runCatching {
+        val masked = encode(sequenceCharacter, true)
+            .replace(SENSITIVE_TAG_PATTERN, "$1***|")
+        "${javaClass.simpleName}[$masked]"
+    }.getOrElse { javaClass.name }
 
     protected open fun addChecksum(command: String, sequence: Char?): String {
         if (sequence == null) {
@@ -54,6 +60,8 @@ abstract class Message : Serializable {
     companion object {
         @JvmField
         val serialVersionUID: Long = 1609258005567594730L
+
+        private val SENSITIVE_TAG_PATTERN = Regex("(AC|AD|CO)[^|]*\\|")
 
         const val PROP_CHARSET: String = "com.ceridwen.circulation.SIP.charset"
         const val PROP_AUTOPOPULATE: String = "com.ceridwen.circulation.SIP.messages.AutoPopulationEmptyRequiredFields"
@@ -96,7 +104,7 @@ abstract class Message : Serializable {
         )
         fun decode(message: String?, sequence: Char?, checksumCheck: Boolean, autoPop: Boolean): Message {
             if (checksumCheck) {
-                if (!Wire.checkChecksum(message!!)) {
+                if (message == null || !Wire.checkChecksum(message)) {
                     throw ChecksumError()
                 }
             }
@@ -109,11 +117,10 @@ abstract class Message : Serializable {
             }
             val command = message.substring(0, 2)
             val codec = SipRegistries.codecForCommand(command) ?: throw MessageNotUnderstood()
-            val decoded = codec.newMessage() as Message
+            val decoded = codec.newMessage()
             codec.decodeBody(decoded, message, autoPop)
             decoded.sequenceCharacter = sequenceCharacter
             return decoded
         }
-
     }
 }

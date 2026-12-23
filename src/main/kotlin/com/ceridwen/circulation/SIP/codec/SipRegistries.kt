@@ -1,80 +1,40 @@
 package com.ceridwen.circulation.SIP.codec
 
-import com.ceridwen.circulation.SIP.annotations.CodecRegistration
-import com.ceridwen.circulation.SIP.annotations.CodecRegistrationProvider
-import java.util.ServiceLoader
+import com.ceridwen.circulation.SIP.generated.BuiltinSipCodecs
+import com.ceridwen.circulation.SIP.messages.Message
 
 object SipRegistries {
-    private val byCommand = LinkedHashMap<String, CodecRegistration>()
-    private val byClass = HashMap<Class<*>, CodecRegistration>()
-    private val contributedCommands = HashSet<String>()
+    private val byCommand: Map<String, CodecRegistration>
+    private val byClass: Map<Class<out Message>, CodecRegistration>
 
     init {
-        val loader = ServiceLoader.load(
-            CodecRegistrationProvider::class.java,
-            SipRegistries::class.java.classLoader,
-        )
-        val providers = loader.toList()
-        val (builtin, external) = providers.partition { provider ->
-            provider.registrations().all { it.messageClassName.startsWith(BUILTIN_PACKAGE) }
+        val commands = LinkedHashMap<String, CodecRegistration>(BuiltinSipCodecs.registrations.size)
+        val classes = HashMap<Class<out Message>, CodecRegistration>(BuiltinSipCodecs.registrations.size)
+        for (registration in BuiltinSipCodecs.registrations) {
+            val previousCommand = commands.put(registration.command, registration)
+            if (previousCommand != null) {
+                throw IllegalStateException(
+                    "Duplicate SIP command ${registration.command}: ${previousCommand.messageClass.name} and ${registration.messageClass.name}",
+                )
+            }
+            val previousClass = classes.put(registration.messageClass, registration)
+            if (previousClass != null) {
+                throw IllegalStateException(
+                    "Duplicate SIP class ${registration.messageClass.name}: ${previousClass.command} and ${registration.command}",
+                )
+            }
         }
-        builtin.forEach { install(it, externalOverride = false) }
-        external.forEach { install(it, externalOverride = true) }
+        byCommand = commands
+        byClass = classes
     }
 
-    fun codecFor(type: Class<*>): CodecRegistration =
+    internal fun codecFor(type: Class<out Message>): CodecRegistration =
         byClass[type] ?: throw AssertionError("No generated SIP codec for ${type.name}")
 
-    fun codecForCommand(command: String): CodecRegistration? = byCommand[command]
+    internal fun codecForCommand(command: String): CodecRegistration? = byCommand[command]
 
-    fun commandFor(type: Class<*>): String? = byClass[type]?.command
+    fun commandFor(type: Class<out Message>): String? = byClass[type]?.command
 
     fun commands(): Map<String, String> =
-        byCommand.mapValues { it.value.messageClassName }
-
-    fun registerContribution(registration: CodecRegistration) {
-        val previous = byCommand[registration.command]
-        if (previous != null && previous.messageClassName != registration.messageClassName &&
-            contributedCommands.contains(registration.command)
-        ) {
-            throw IllegalStateException(
-                "Duplicate SIP command ${registration.command}: ${previous.messageClassName} and ${registration.messageClassName}",
-            )
-        }
-        if (previous != null && previous.messageClassName != registration.messageClassName &&
-            !previous.messageClassName.startsWith(BUILTIN_PACKAGE)
-        ) {
-            throw IllegalStateException(
-                "Duplicate SIP command ${registration.command}: ${previous.messageClassName} and ${registration.messageClassName}",
-            )
-        }
-        byCommand[registration.command] = registration
-        byClass[registration.newMessage().javaClass] = registration
-        contributedCommands.add(registration.command)
-    }
-
-    private fun install(provider: CodecRegistrationProvider, externalOverride: Boolean) {
-        for (registration in provider.registrations()) {
-            val previous = byCommand[registration.command]
-            if (previous != null && previous.messageClassName != registration.messageClassName) {
-                if (!externalOverride) {
-                    throw IllegalStateException(
-                        "Duplicate SIP command ${registration.command}: ${previous.messageClassName} and ${registration.messageClassName}",
-                    )
-                }
-                if (contributedCommands.contains(registration.command)) {
-                    throw IllegalStateException(
-                        "Duplicate SIP command contribution ${registration.command}: ${previous.messageClassName} and ${registration.messageClassName}",
-                    )
-                }
-            }
-            byCommand[registration.command] = registration
-            byClass[registration.newMessage().javaClass] = registration
-            if (externalOverride) {
-                contributedCommands.add(registration.command)
-            }
-        }
-    }
-
-    private const val BUILTIN_PACKAGE = "com.ceridwen.circulation.SIP.messages."
+        byCommand.mapValues { it.value.messageClass.name }
 }

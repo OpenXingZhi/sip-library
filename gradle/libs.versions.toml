@@ -1,28 +1,20 @@
 [versions]
-com-ceridwen-util = "1.8.2"
-commons-logging = "1.3.1"
 commons-net = "3.10.0"
 io-netty-handler = "4.1.108.Final"
 io-netty-transport = "4.1.108.Final"
 junit = "4.13.2"
-org-apache-commons-lang3 = "3.14.0"
 org-bouncycastle-bcpkix-jdk18on = "1.78"
-shadowJar = "8.3.9"
 kotlin = "2.4.20"
 ksp = "2.3.12"
 
 [libraries]
-com-ceridwen-util = { module = "com.ceridwen.util:ceridwen-util", version.ref = "com-ceridwen-util" }
-commons-logging = { module = "commons-logging:commons-logging", version.ref = "commons-logging" }
 commons-net = { module = "commons-net:commons-net", version.ref = "commons-net" }
 io-netty-handler = { module = "io.netty:netty-handler", version.ref = "io-netty-handler" }
 io-netty-transport = { module = "io.netty:netty-transport", version.ref = "io-netty-transport" }
 junit = { module = "junit:junit", version.ref = "junit" }
-org-apache-commons-lang3 = { module = "org.apache.commons:commons-lang3", version.ref = "org-apache-commons-lang3" }
 org-bouncycastle-bcpkix-jdk18on = { module = "org.bouncycastle:bcpkix-jdk18on", version.ref = "org-bouncycastle-bcpkix-jdk18on" }
 ksp-api = { module = "com.google.devtools.ksp:symbol-processing-api", version.ref = "ksp" }
 
 [plugins]
-shadow = { id = "com.gradleup.shadow", version.ref = "shadowJar" }
 kotlin-jvm = { id = "org.jetbrains.kotlin.jvm", version.ref = "kotlin" }
 ksp = { id = "com.google.devtools.ksp", version.ref = "ksp" }

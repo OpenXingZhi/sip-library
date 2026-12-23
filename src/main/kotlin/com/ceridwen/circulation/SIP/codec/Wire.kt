@@ -35,6 +35,9 @@ object Wire {
     }
 
     fun checkChecksum(message: String): Boolean {
+        if (message.length < 6) {
+            return false
+        }
         try {
             val tail = message.substring(message.length - 6)
             if (!tail.startsWith("AZ")) {
@@ -42,21 +45,25 @@ object Wire {
             }
             val truncated = message.substring(0, message.length - 4)
             val check = tail.substring(2)
-            return calculateChecksum(truncated) == check
+            return calculateChecksum(truncated).equals(check, ignoreCase = true)
         } catch (_: java.io.UnsupportedEncodingException) {
             return true
         }
     }
 
     fun sequenceCharacter(message: String?): Char? {
-        try {
-            val tail = message!!.substring(message.length - 9)
-            if (!tail.startsWith("AY")) {
-                return null
-            }
-            return tail[2]
-        } catch (_: Exception) {
+        if (message == null || message.length < 9) {
             return null
+        }
+        return try {
+            val tail = message.substring(message.length - 9)
+            if (!tail.startsWith("AY")) {
+                null
+            } else {
+                tail[2]
+            }
+        } catch (_: Exception) {
+            null
         }
     }
 
@@ -163,6 +170,35 @@ object Wire {
         }
     }
 
+    fun collectExtraTags(
+        out: MutableList<Pair<String, Array<String>>>,
+        extra: Map<String, String>,
+    ) {
+        if (extra.isEmpty()) {
+            return
+        }
+        for ((tag, value) in extra) {
+            require(tag.length == 2) { "SIP tag must be two characters: '$tag'" }
+            if (out.any { it.first == tag }) {
+                continue
+            }
+            out += tag to arrayOf(value)
+        }
+    }
+
+    fun appendTags(
+        body: StringBuilder,
+        tags: List<Pair<String, Array<String>>>,
+        specificationOrder: Boolean,
+    ) {
+        val ordered = if (specificationOrder) tags else tags.sortedBy { it.first }
+        for ((tag, values) in ordered) {
+            for (value in values) {
+                body.append(tag).append(value).append('|')
+            }
+        }
+    }
+
     fun parseBoolean(value: String): Boolean? = if (value.equals("U", ignoreCase = true)) {
         null
     } else {
@@ -198,7 +234,10 @@ object Wire {
                 }
                 3 -> {
                     if (data[n] == '|') {
-                        tags += fieldTag.toString() to fieldData.toString()
+                        val tag = fieldTag.toString()
+                        if (tag != "AY" && tag != "AZ") {
+                            tags += tag to fieldData.toString()
+                        }
                         status = 1
                     } else {
                         fieldData.append(data[n])

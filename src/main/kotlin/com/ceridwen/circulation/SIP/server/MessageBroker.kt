@@ -1,11 +1,11 @@
 package com.ceridwen.circulation.SIP.server
 
 import com.ceridwen.circulation.SIP.exceptions.MessageNotUnderstood
+import com.ceridwen.circulation.SIP.logging.SipLogging
 import com.ceridwen.circulation.SIP.messages.ACSResend
 import com.ceridwen.circulation.SIP.messages.Message
 import com.ceridwen.circulation.SIP.messages.SCResend
 import java.lang.reflect.InvocationTargetException
-import org.apache.commons.logging.LogFactory
 
 @Deprecated("")
 class MessageBroker(private val handler: MessageHandler) {
@@ -39,31 +39,31 @@ class MessageBroker(private val handler: MessageHandler) {
 
     fun process(request: String?): String? {
         try {
-            logger.debug("Processing message: $request")
+            SipLogging.debug(TAG, "Processing message: $request")
             val pop = System.getProperty(Message.PROP_AUTOPOPULATE, Message.PROP_AUTOPOPULATE_BIDIRECTIONAL)
             val autoPop = pop.equals(Message.PROP_AUTOPOPULATE_DECODE, ignoreCase = true) ||
                 pop.equals(Message.PROP_AUTOPOPULATE_DEFAULT, ignoreCase = true)
             val requestMessage = Message.decode(request, null, strictChecksumChecking, autoPop)
             if (requestMessage is ACSResend) {
-                logger.info("Resending response")
+                SipLogging.info(TAG, "Resending response")
             } else {
                 val responseMessage = process(requestMessage)
                 lastResponse = responseMessage.encode(requestMessage.sequenceCharacter)
             }
-            logger.debug("Sending response: $lastResponse")
+            SipLogging.debug(TAG, "Sending response: $lastResponse")
             return lastResponse
         } catch (e: Exception) {
-            logger.warn("Error trying to process message: $request", e)
+            SipLogging.warn(TAG, "Error trying to process message: $request", e)
             try {
                 return SCResend().encode(null)
             } catch (e1: Exception) {
-                logger.error("Error creating SCResend message", e1)
+                SipLogging.error(TAG, "Error creating SCResend message", e1)
                 return "96AZFEF6"
             }
         }
     }
 
     companion object {
-        private val logger = LogFactory.getLog(MessageBroker::class.java)
+        private const val TAG = "MessageBroker"
     }
 }

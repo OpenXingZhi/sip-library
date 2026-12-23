@@ -7,12 +7,11 @@ import com.ceridwen.circulation.SIP.exceptions.MandatoryFieldOmitted
 import com.ceridwen.circulation.SIP.exceptions.MessageNotUnderstood
 import com.ceridwen.circulation.SIP.exceptions.RetriesExceeded
 import com.ceridwen.circulation.SIP.exceptions.SequenceError
+import com.ceridwen.circulation.SIP.logging.SipLogging
 import com.ceridwen.circulation.SIP.messages.Message
 import com.ceridwen.circulation.SIP.messages.SCResend
 import java.util.Timer
 import java.util.TimerTask
-import org.apache.commons.lang3.StringUtils
-import org.apache.commons.logging.LogFactory
 
 abstract class Connection {
     private val options = SipConnectionOptions()
@@ -81,8 +80,8 @@ abstract class Connection {
     }
 
     protected fun strim(input: String): String {
-        var ret = input
-        while (ret[0].code == 0 && StringUtils.isNotEmpty(ret)) {
+        var ret = input.trimEnd('\r', '\n')
+        while (ret.isNotEmpty() && ret[0].code == 0) {
             ret = ret.substring(1)
         }
         return ret
@@ -167,11 +166,11 @@ abstract class Connection {
                     } else {
                         msg.encode(null as Char?)
                     }
-                    log.debug(">>> $request")
+                    SipLogging.debug(TAG, ">>> $request")
                     send(request)
                     var response = waitfor(System.getProperty(PROP_RESPONSE_SUFFIX, "\r"))
                     response = strim(response)
-                    log.debug("<<< $response")
+                    SipLogging.debug(TAG, "<<< $response")
                     responseMessage = if (getStrictSequenceChecking()) {
                         Message.decode(response, sequence, getStrictChecksumChecking())
                     } else {
@@ -196,7 +195,7 @@ abstract class Connection {
         try {
             Thread.sleep(getRetryWait().toLong())
         } catch (ex1: Exception) {
-            log.debug("Thread sleep error", ex1)
+            SipLogging.debug(TAG, "Thread sleep error", ex1)
         }
         if (retries > getRetryAttempts()) {
             if (ex is MessageNotUnderstood) {
@@ -208,7 +207,7 @@ abstract class Connection {
     }
 
     companion object {
-        private val log = LogFactory.getLog(Connection::class.java)
+        private const val TAG = "Connection"
         const val PROP_REQUEST_SUFFIX: String = "com.ceridwen.circulation.SIP.transport.RequestSuffix"
         const val PROP_RESPONSE_SUFFIX: String = "com.ceridwen.circulation.SIP.transport.ResponseSuffix"
     }
@@ -217,14 +216,14 @@ abstract class Connection {
 internal class KillConnectionTask(private val connection: Connection) : TimerTask() {
     override fun run() {
         try {
-            log.error("Attempting to force close timed out connection")
+            SipLogging.error(TAG, "Attempting to force close timed out connection")
             connection.disconnect()
         } catch (ex: Exception) {
-            log.error("Force closed timed out connection failed", ex)
+            SipLogging.error(TAG, "Force closed timed out connection failed", ex)
         }
     }
 
     companion object {
-        private val log = LogFactory.getLog(TimerTask::class.java)
+        private const val TAG = "KillConnectionTask"
     }
 }

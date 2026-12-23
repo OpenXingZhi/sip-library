@@ -38,34 +38,37 @@ class SipSymbolProcessor(
             return emptyList()
         }
         val models = classes.map { parse(it) }.sortedBy { it.simpleName }
+        var hasError = models.any { it.failed }
         val commands = mutableMapOf<String, MessageModel>()
+        val simpleNames = mutableMapOf<String, MessageModel>()
         for (model in models) {
-            val previous = commands.put(model.command, model)
-            if (previous != null) {
+            val previousCommand = commands.put(model.command, model)
+            if (previousCommand != null) {
                 logger.error(
-                    "Duplicate SIP command ${model.command} on ${model.simpleName} and ${previous.simpleName}",
+                    "Duplicate SIP command ${model.command} on ${model.simpleName} and ${previousCommand.simpleName}",
                     model.declaration,
                 )
+                hasError = true
+            }
+            val previousName = simpleNames.put(model.simpleName, model)
+            if (previousName != null) {
+                logger.error(
+                    "Duplicate SIP message simple name ${model.simpleName} on ${model.qualifiedName} and ${previousName.qualifiedName}",
+                    model.declaration,
+                )
+                hasError = true
             }
         }
-        if (models.any { it.failed }) {
+        if (hasError) {
             return deferred
         }
         val files = models.mapNotNull { it.declaration.containingFile }.toTypedArray()
-        val hash = models.joinToString(",") { it.qualifiedName }.hashCode().toUInt().toString(16)
-        val provider = "SipRegistryProvider_$hash"
         val out = codeGenerator.createNewFile(
             Dependencies(true, *files),
             GENERATED,
-            "GeneratedSipCodecs_$hash",
+            "BuiltinSipCodecs",
         )
-        out.bufferedWriter().use { it.write(render(models, provider)) }
-        val service = codeGenerator.createNewFileByPath(
-            Dependencies(true, *files),
-            "META-INF/services/com.ceridwen.circulation.SIP.annotations.CodecRegistrationProvider",
-            "",
-        )
-        service.bufferedWriter().use { it.write("$GENERATED.$provider\n") }
+        out.bufferedWriter().use { it.write(render(models)) }
         generated = true
         return deferred
     }
@@ -178,103 +181,91 @@ class SipSymbolProcessor(
         }
     }
 
-    private fun render(models: List<MessageModel>, provider: String): String {
+    private fun render(models: List<MessageModel>): String {
         val codecs = models.joinToString("\n\n") { renderCodec(it) }
         val list = models.joinToString(", ") { "${it.simpleName}Codec" }
         return """
             |@file:Suppress("UNUSED_EXPRESSION")
             |package com.ceridwen.circulation.SIP.generated
             |
-            |import com.ceridwen.circulation.SIP.annotations.CodecRegistration
-            |import com.ceridwen.circulation.SIP.annotations.CodecRegistrationProvider
+            |import com.ceridwen.circulation.SIP.codec.CodecRegistration
             |import com.ceridwen.circulation.SIP.codec.Wire
             |import com.ceridwen.circulation.SIP.exceptions.InvalidFieldLength
             |import com.ceridwen.circulation.SIP.exceptions.MandatoryFieldOmitted
             |import com.ceridwen.circulation.SIP.fields.FieldPolicy
+            |import com.ceridwen.circulation.SIP.messages.Message
+            |
+            |internal object BuiltinSipCodecs {
+            |    val registrations: List<CodecRegistration> = listOf($list)
+            |}
             |
             |$codecs
-            |
-            |class $provider : CodecRegistrationProvider {
-            |    override fun registrations(): List<CodecRegistration> = listOf($list)
-            |}
             |
         """.trimMargin()
     }
 
     private fun renderCodec(model: MessageModel): String {
-        val encode = model.fields.joinToString("\n") { encodeField(it) }
-        val decodePos = model.fields.filter { it.positioned }.joinToString("\n") { decodePositioned(it) }
-        val decodeTag = model.fields.filter { !it.positioned }.joinToString("\n") { decodeTagArm(it) }
+        val positioned = model.fields.filter { it.positioned }.sortedBy { it.start }
+        val tagged = model.fields.filter { !it.positioned }
+        val encodePos = positioned.joinToString("\n") { encodePositioned(it) }
+        val encodeTag = tagged.joinToString("\n") { encodeTagged(it) }
+        val decodePos = positioned.joinToString("\n") { decodePositioned(it) }
+        val tagsOffset = if (positioned.isEmpty()) 2 else positioned.last().end + 1
+        val decodeTagArms = tagged.joinToString("\n") { decodeTagWhenArm(it) }
         val required = model.fields.joinToString("\n") { requiredCheck(it) }
-        val endExpr = model.fields.filter { it.positioned }.joinToString("\n") { "        if (fixedEnd < ${it.end}) fixedEnd = ${it.end}" }
         return """
-            |object ${model.simpleName}Codec : CodecRegistration {
+            |private object ${model.simpleName}Codec : CodecRegistration {
             |    override val command: String = "${model.command}"
-            |    override val messageClassName: String = "${model.qualifiedName}"
-            |    override fun newMessage(): Any = ${model.qualifiedName}()
-            |    override fun encodeBody(message: Any, autoPop: Boolean, specificationOrder: Boolean): String {
+            |    override val messageClass: Class<out Message> = ${model.qualifiedName}::class.java
+            |    override fun newMessage(): Message = ${model.qualifiedName}()
+            |    override fun encodeBody(message: Message, autoPop: Boolean, specificationOrder: Boolean): String {
             |        val msg = message as ${model.qualifiedName}
             |        val body = StringBuilder("${model.command}")
-            |        val fixed = sortedMapOf<Int, String>()
+            |$encodePos
             |        val tags = mutableListOf<Pair<String, Array<String>>>()
-            |$encode
-            |        for ((start, text) in fixed) {
-            |            if (fixed.containsKey(start) && body.length != start) {
-            |                throw AssertionError("Positioning error inserting field at " + start + " for class " + msg.javaClass.name)
-            |            }
-            |            body.append(text)
-            |        }
-            |        val ordered = if (specificationOrder) tags else tags.sortedBy { it.first }
-            |        for ((tag, values) in ordered) {
-            |            for (value in values) {
-            |                body.append(tag).append(value).append('|')
-            |            }
-            |        }
+            |$encodeTag
+            |        Wire.collectExtraTags(tags, msg.extraTaggedFields)
+            |        Wire.appendTags(body, tags, specificationOrder)
             |        return body.toString()
             |    }
-            |    override fun decodeBody(message: Any, frame: String, autoPop: Boolean) {
+            |    override fun decodeBody(message: Message, frame: String, autoPop: Boolean) {
             |        val msg = message as ${model.qualifiedName}
-            |        var fixedEnd = 2
             |$decodePos
-            |$endExpr
-            |        val seen = HashMap<String, MutableList<String>>()
-            |        for ((tag, data) in Wire.parseTags(frame, fixedEnd + 1)) {
-            |            val bucket = seen.getOrPut(tag) { mutableListOf() }
-            |            bucket += data
+            |        for ((tag, data) in Wire.parseTags(frame, $tagsOffset)) {
+            |            when (tag) {
+            |$decodeTagArms
+            |                else -> msg.extraTaggedFields[tag] = data
+            |            }
             |        }
-            |$decodeTag
             |$required
             |    }
             |}
         """.trimMargin()
     }
 
-    private fun encodeField(field: FieldModel): String {
+    private fun encodePositioned(field: FieldModel): String {
         val raw = rawExpr(field, "msg.${field.name}")
-        return if (field.positioned) {
-            val strict = field.kind == "BOOL" || field.kind == "DATE" || field.kind == "INT"
-            """
+        val strict = field.kind == "BOOL" || field.kind == "DATE" || field.kind == "INT"
+        val width = field.end - field.start + 1
+        return """
             |        run {
             |            val raw = $raw
             |            val text = raw ?: ""
-            |            val width = ${field.end - field.start + 1}
+            |            val width = $width
             |            if (text.length > width) throw InvalidFieldLength("${field.name}", width)
             |            if ($strict && text.isNotEmpty() && text.length != width) {
             |                throw AssertionError("FixedFieldDescriptor for ${field.name}, start/end (${field.start},${field.end}) invalid")
             |            }
-            |            if (fixed.containsKey(${field.start})) {
-            |                throw AssertionError("Positioning error inserting field at ${field.start}")
-            |            }
-            |            fixed[${field.start}] = Wire.pad(text, width)
+            |            body.append(Wire.pad(text, width))
             |        }
-            """.trimMargin()
-        } else {
-            val kind = if (field.kind == "STR" || field.kind == "ARR") "Wire.ValueKind.STRING" else "Wire.ValueKind.OTHER"
-            val values = if (field.kind == "ARR") raw else "Wire.asValues($raw)"
-            """
-            |        Wire.collectTag(tags, "${field.tag}", $values, ${field.length}, "${field.name}", $kind, FieldPolicy.${field.policy})
-            """.trimMargin()
-        }
+        """.trimMargin()
+    }
+
+    private fun encodeTagged(field: FieldModel): String {
+        val raw = rawExpr(field, "msg.${field.name}")
+        val kind = if (field.kind == "STR" || field.kind == "ARR") "Wire.ValueKind.STRING" else "Wire.ValueKind.OTHER"
+        val values = if (field.kind == "ARR") raw else "Wire.asValues($raw)"
+        return """        Wire.collectTag(tags, "${field.tag}", $values, ${field.length}, "${field.name}", $kind, FieldPolicy.${field.policy})"""
     }
 
     private fun rawExpr(field: FieldModel, access: String): String {
@@ -310,22 +301,15 @@ class SipSymbolProcessor(
         """.trimMargin()
     }
 
-    private fun decodeTagArm(field: FieldModel): String {
-        val data = if (field.kind == "ARR") {
-            """
-            |        seen["${field.tag}"]?.forEach { data ->
-            |            val current = msg.${field.name}
-            |            msg.${field.name} = if (current == null) arrayOf(data) else current + data
-            |        }
-            """.trimMargin()
-        } else {
-            """
-            |        seen["${field.tag}"]?.lastOrNull()?.let { data ->
-            |            ${assign(field, "data")}
-            |        }
-            """.trimMargin()
-        }
-        return data
+    private fun decodeTagWhenArm(field: FieldModel): String = if (field.kind == "ARR") {
+        """
+            |                "${field.tag}" -> {
+            |                    val current = msg.${field.name}
+            |                    msg.${field.name} = if (current == null) arrayOf(data) else current + data
+            |                }
+        """.trimMargin()
+    } else {
+        """                "${field.tag}" -> ${assign(field, "data")}"""
     }
 
     private fun assign(field: FieldModel, expr: String): String = when (field.kind) {
@@ -339,7 +323,7 @@ class SipSymbolProcessor(
     }
 
     private fun requiredCheck(field: FieldModel): String {
-        if (field.name.equals("magneticMedia", true)) {
+        if (field.name.equals("magneticMedia", true) || field.name.equals("desensitize", true)) {
             return ""
         }
         if (field.policy != "REQUIRED") {

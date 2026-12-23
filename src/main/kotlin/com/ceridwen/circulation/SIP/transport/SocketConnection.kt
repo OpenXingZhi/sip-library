@@ -2,6 +2,7 @@ package com.ceridwen.circulation.SIP.transport
 
 import com.ceridwen.circulation.SIP.exceptions.ConnectionFailure
 import com.ceridwen.circulation.SIP.exceptions.RetriesExceeded
+import com.ceridwen.circulation.SIP.logging.SipLogging
 import com.ceridwen.circulation.SIP.messages.Message
 import java.io.BufferedReader
 import java.io.BufferedWriter
@@ -9,7 +10,6 @@ import java.io.InputStreamReader
 import java.io.OutputStreamWriter
 import java.net.InetSocketAddress
 import java.net.Socket
-import org.apache.commons.logging.LogFactory
 
 open class SocketConnection : Connection(), AutoCloseable {
     private var socket: Socket? = null
@@ -32,7 +32,7 @@ open class SocketConnection : Connection(), AutoCloseable {
                 try {
                     Thread.sleep(getRetryWait().toLong())
                 } catch (ex1: Exception) {
-                    log.debug("Thread sleep error", ex1)
+                    SipLogging.debug(TAG, "Thread sleep error", ex1)
                 }
                 connect(retryAttempts - 1)
             } else {
@@ -69,6 +69,9 @@ open class SocketConnection : Connection(), AutoCloseable {
         try {
             do {
                 val len = input!!.read(buffer)
+                if (len < 0) {
+                    break
+                }
                 message.append(String(buffer, 0, len))
             } while (message.lastIndexOf(match) < 0 && System.currentTimeMillis() < giveup)
         } catch (ex: Exception) {
@@ -76,6 +79,9 @@ open class SocketConnection : Connection(), AutoCloseable {
         }
         val text = message.toString()
         val cutoff = text.lastIndexOf(match)
+        if (cutoff < 0) {
+            throw ConnectionFailure(java.io.EOFException("Response terminator not received"))
+        }
         return text.substring(0, cutoff)
     }
 
@@ -87,6 +93,6 @@ open class SocketConnection : Connection(), AutoCloseable {
     }
 
     companion object {
-        private val log = LogFactory.getLog(SocketConnection::class.java)
+        private const val TAG = "SocketConnection"
     }
 }

@@ -81,9 +81,6 @@ public class Sample {
       return;
     }
 
-    /**
-     * For debugging XML handling code (but could be useful in Cocoon)
-     */
     System.out.println(scStatusResponse);
 
     /**

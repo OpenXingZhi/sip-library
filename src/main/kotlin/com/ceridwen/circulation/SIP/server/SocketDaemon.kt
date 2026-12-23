@@ -1,5 +1,6 @@
 package com.ceridwen.circulation.SIP.server
 
+import com.ceridwen.circulation.SIP.logging.SipLogging
 import java.io.BufferedReader
 import java.io.BufferedWriter
 import java.io.IOException
@@ -9,7 +10,6 @@ import java.net.InetAddress
 import java.net.ServerSocket
 import java.net.Socket
 import java.net.SocketException
-import org.apache.commons.logging.LogFactory
 
 @Deprecated("")
 class SocketDaemon(ipAddress: String, port: Int, handler: MessageHandler) : Thread() {
@@ -29,7 +29,7 @@ class SocketDaemon(ipAddress: String, port: Int, handler: MessageHandler) : Thre
         try {
             running = true
             listener = ServerSocket(port, 0, InetAddress.getByName(ipaddress))
-            logger.info("Server daemon listening on port $port")
+            SipLogging.info(TAG, "Server daemon listening on port $port")
             while (running) {
                 try {
                     val server = listener!!.accept()
@@ -39,14 +39,14 @@ class SocketDaemon(ipAddress: String, port: Int, handler: MessageHandler) : Thre
                     // listener closed
                 }
             }
-            logger.info("Server daemon shut down complete")
+            SipLogging.info(TAG, "Server daemon shut down complete")
         } catch (ioe: IOException) {
-            logger.fatal("IOException on socket listen", ioe)
+            SipLogging.error(TAG, "IOException on socket listen", ioe)
         }
     }
 
     fun shutdown() {
-        logger.info("Server daemon shutting down")
+        SipLogging.info(TAG, "Server daemon shutting down")
         running = false
         try {
             listener!!.close()
@@ -55,7 +55,7 @@ class SocketDaemon(ipAddress: String, port: Int, handler: MessageHandler) : Thre
     }
 
     companion object {
-        private val logger = LogFactory.getLog(SocketDaemon::class.java)
+        private const val TAG = "SocketDaemon"
     }
 }
 
@@ -64,7 +64,7 @@ internal class ConnectionThread(private val server: Socket, private val broker: 
 
     override fun run() {
         try {
-            logger.info("New connection from ${server.inetAddress}")
+            SipLogging.info(TAG, "New connection from ${server.inetAddress}")
             val inputReader = BufferedReader(InputStreamReader(server.getInputStream(), getCharset()))
             val out = BufferedWriter(OutputStreamWriter(server.getOutputStream(), getCharset()))
             var input: String? = inputReader.readLine()
@@ -77,13 +77,13 @@ internal class ConnectionThread(private val server: Socket, private val broker: 
             } while (input != null)
             server.close()
         } catch (ioe: IOException) {
-            logger.info("IOException on socket listen: ", ioe)
+            SipLogging.info(TAG, "IOException on socket listen: ", ioe)
         }
     }
 
     companion object {
         private const val PROP_CHARSET = "com.ceridwen.circulation.SIP.charset"
         private const val PROP_DEFAULT_CHARSET = "Cp850"
-        private val logger = LogFactory.getLog(ConnectionThread::class.java)
+        private const val TAG = "ConnectionThread"
     }
 }

@@ -2,13 +2,16 @@ package com.ceridwen.circulation.SIP.transport
 
 import com.ceridwen.circulation.SIP.exceptions.ConnectionFailure
 import com.ceridwen.circulation.SIP.exceptions.RetriesExceeded
+import com.ceridwen.circulation.SIP.logging.SipLogging
 import com.ceridwen.circulation.SIP.messages.Message
-import com.ceridwen.util.net.TimeoutSocketFactory
 import java.io.BufferedReader
 import java.io.BufferedWriter
 import java.io.InputStreamReader
 import java.io.OutputStreamWriter
-import org.apache.commons.logging.LogFactory
+import java.net.InetAddress
+import java.net.InetSocketAddress
+import java.net.Socket
+import javax.net.SocketFactory
 import org.apache.commons.net.telnet.TelnetClient
 
 open class TelnetConnection : Connection() {
@@ -45,7 +48,7 @@ open class TelnetConnection : Connection() {
             client.disconnect()
         } catch (_: Exception) {
         }
-        log.debug("Attempting connection: $retryAttempts")
+        SipLogging.debug(TAG, "Attempting connection: $retryAttempts")
         try {
             client.setSocketFactory(TimeoutSocketFactory(getConnectionTimeout()))
             client.defaultTimeout = getIdleTimeout()
@@ -87,7 +90,7 @@ open class TelnetConnection : Connection() {
         try {
             Thread.sleep(getRetryWait().toLong())
         } catch (ex: Exception) {
-            log.debug("Thread sleep error", ex)
+            SipLogging.debug(TAG, "Thread sleep error", ex)
         }
     }
 
@@ -129,6 +132,28 @@ open class TelnetConnection : Connection() {
     }
 
     companion object {
-        private val log = LogFactory.getLog(TelnetConnection::class.java)
+        private const val TAG = "TelnetConnection"
     }
+}
+
+private class TimeoutSocketFactory(private val timeoutMillis: Int) : SocketFactory() {
+    private fun connectWithTimeout(address: InetSocketAddress, localAddress: InetSocketAddress? = null): Socket =
+        Socket().apply {
+            if (localAddress != null) {
+                bind(localAddress)
+            }
+            connect(address, timeoutMillis)
+        }
+
+    override fun createSocket(host: String, port: Int): Socket =
+        connectWithTimeout(InetSocketAddress(host, port))
+
+    override fun createSocket(host: String, port: Int, localHost: InetAddress, localPort: Int): Socket =
+        connectWithTimeout(InetSocketAddress(host, port), InetSocketAddress(localHost, localPort))
+
+    override fun createSocket(host: InetAddress, port: Int): Socket =
+        connectWithTimeout(InetSocketAddress(host, port))
+
+    override fun createSocket(address: InetAddress, port: Int, localAddress: InetAddress, localPort: Int): Socket =
+        connectWithTimeout(InetSocketAddress(address, port), InetSocketAddress(localAddress, localPort))
 }

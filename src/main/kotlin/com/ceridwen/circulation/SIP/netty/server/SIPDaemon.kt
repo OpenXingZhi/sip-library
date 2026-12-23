@@ -1,5 +1,6 @@
 package com.ceridwen.circulation.SIP.netty.server
 
+import com.ceridwen.circulation.SIP.logging.SipLogging
 import com.ceridwen.circulation.SIP.netty.server.driver.DriverFactory
 import io.netty.bootstrap.ServerBootstrap
 import io.netty.channel.ChannelFuture
@@ -14,7 +15,6 @@ import io.netty.handler.ssl.SslContextBuilder
 import io.netty.util.concurrent.GenericFutureListener
 import io.netty.util.internal.StringUtil
 import java.io.File
-import org.apache.commons.logging.LogFactory
 
 class SIPDaemon : GenericFutureListener<ChannelFuture> {
     private val name: String
@@ -78,7 +78,7 @@ class SIPDaemon : GenericFutureListener<ChannelFuture> {
 
     @Throws(Exception::class)
     fun start() {
-        log.info("Server $name on $ip $port starting...")
+        SipLogging.info(TAG, "Server $name on $ip $port starting...")
         val sslCtx: SslContext? = if (keyCertChainFile == null || keyFile == null) {
             null
         } else if (StringUtil.isNullOrEmpty(keyPassword)) {
@@ -101,7 +101,7 @@ class SIPDaemon : GenericFutureListener<ChannelFuture> {
 
             f = b.bind(ip, port).sync()
             f!!.channel().closeFuture().addListener(this)
-            log.info("Server $name on $ip $port startup complete.")
+            SipLogging.info(TAG, "Server $name on $ip $port startup complete.")
         } catch (ex: Exception) {
             workerGroup!!.shutdownGracefully()
             bossGroup!!.shutdownGracefully()
@@ -109,24 +109,24 @@ class SIPDaemon : GenericFutureListener<ChannelFuture> {
     }
 
     fun stop() {
-        log.info("Server $name on $ip $port shutting down...")
+        SipLogging.info(TAG, "Server $name on $ip $port shutting down...")
         if (f != null) {
             f!!.channel().close()
         }
         workerGroup!!.shutdownGracefully()
         bossGroup!!.shutdownGracefully()
-        log.info("Server $name on $ip $port shutdown complete.")
+        SipLogging.info(TAG, "Server $name on $ip $port shutdown complete.")
     }
 
     @Throws(Exception::class)
     override fun operationComplete(arg0: ChannelFuture) {
-        log.info("Server $name on $ip $port shutting down...")
+        SipLogging.info(TAG, "Server $name on $ip $port shutting down...")
         workerGroup!!.shutdownGracefully()
         bossGroup!!.shutdownGracefully()
-        log.info("Server $name on $ip $port shutdown complete.")
+        SipLogging.info(TAG, "Server $name on $ip $port shutdown complete.")
     }
 
     companion object {
-        private val log = LogFactory.getLog(SIPDaemon::class.java)
+        private const val TAG = "SIPDaemon"
     }
 }

@@ -38,7 +38,14 @@ publishing {
         maven {
             name = "GitHubPackages"
             url = uri("https://maven.pkg.github.com/OpenXingZhi/sip-library")
-            credentials(PasswordCredentials::class)
+            credentials {
+                username = providers.gradleProperty("GitHubPackagesUsername")
+                    .orElse(providers.environmentVariable("GITHUB_ACTOR"))
+                    .getOrElse("")
+                password = providers.gradleProperty("GitHubPackagesPassword")
+                    .orElse(providers.environmentVariable("GITHUB_TOKEN"))
+                    .getOrElse("")
+            }
         }
         maven {
             name = "localFixture"

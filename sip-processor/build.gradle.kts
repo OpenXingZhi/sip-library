@@ -4,7 +4,7 @@ plugins {
 }
 
 group = "com.xingzhi.circulation"
-version = "2.11.18"
+version = rootProject.version
 
 kotlin {
     jvmToolchain(17)

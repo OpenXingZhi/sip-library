@@ -17,7 +17,7 @@ dependencies {
 }
 
 group = "com.xingzhi.circulation"
-version = "2.11.18"
+version = providers.gradleProperty("version").orElse("2.11.18").get()
 description = "Ceridwen's SIP Circulation Library for Java"
 
 kotlin {
@@ -46,10 +46,6 @@ publishing {
                     .orElse(providers.environmentVariable("GITHUB_TOKEN"))
                     .getOrElse("")
             }
-        }
-        maven {
-            name = "localFixture"
-            url = uri(layout.buildDirectory.dir("local-repo"))
         }
     }
     publications {
